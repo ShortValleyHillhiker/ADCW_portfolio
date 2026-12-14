@@ -1,0 +1,107 @@
+/* The map is always the full window and never moves or resizes when a panel
+   opens: panels lie on top of it. app.js places the globe in the free part. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#dcdfd8, #0b1312); --panel: light-dark(#fff, #162120); --ink: light-dark(#14201f, #e4ebe8);
+  --mute: light-dark(#51605d, #9aaba7); --line: light-dark(#cfd6d1, #2b3a38); --field: light-dark(#f1f3ef, #0f1918);
+  --hot: light-dark(#c93d14, #ff7a45); --on-hot: light-dark(#fff, #1b0d06);
+  --side: 384px; --bar: 60px;
+  --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body { background: var(--ground); color: var(--ink); font: 15px/1.45 Archivo, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none }
+h1, h2 { margin: 0; line-height: 1.1; font-weight: 700 }
+h1 { font-size: 21px; font-stretch: 85% }
+h2 { font-size: 18px; margin-top: 26px }
+.pane > h2:first-child { margin-top: 0 }
+.note { margin: 4px 0 10px; font-size: 14px; color: var(--mute); max-width: 60ch }
+
+#stage, #stage canvas { position: fixed; inset: 0; width: 100%; height: 100% }
+#over { touch-action: none; cursor: grab; outline: none; -webkit-user-select: none; user-select: none }
+#over:focus-visible { outline: 3px solid var(--hot); outline-offset: -3px }
+#over.grab { cursor: grabbing } #over.paint { cursor: crosshair } #over.point { cursor: pointer }
+
+button, .btn, select, input { font: inherit; color: inherit }
+button, .btn { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+button:disabled { opacity: .4; cursor: default }
+.pri, button[aria-pressed=true] { background: var(--hot); border-color: var(--hot); color: var(--on-hot) }
+.btn input { position: absolute; opacity: 0; width: 1px; height: 1px }
+:focus-visible, .btn:focus-within { outline: 3px solid var(--hot); outline-offset: 2px }
+input[type=number], input[type=text], select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-size: 16px }
+input[type=range] { accent-color: var(--hot); width: 100%; height: 32px; margin: 0 }
+input[type=checkbox] { accent-color: var(--hot); width: 20px; height: 20px; margin: 0; flex: none }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none }
+
+header { position: fixed; z-index: 2; top: calc(12px + var(--st)); left: calc(16px + var(--sl)); right: calc(var(--side) + 32px); display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; pointer-events: none }
+header > * { pointer-events: auto }
+header h1 { margin-right: auto; padding: 11px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel) }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden }
+.seg button { border: 0; border-radius: 0; background: none; min-width: 44px; padding: 0 12px }
+.seg button[aria-pressed=true] { background: var(--ink); color: var(--panel) }
+.seg button:focus-visible { outline-offset: -3px }
+
+#read { position: fixed; z-index: 1; left: calc(16px + var(--sl)); bottom: calc(16px + var(--sb)); max-width: min(440px, calc(100vw - var(--side) - 48px)); font-size: 14px; pointer-events: none }
+#read > div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px }
+#read b { font-size: 16px } #read p { margin: 2px 0 0 } #read button { pointer-events: auto; margin-top: 8px }
+#busy { position: fixed; z-index: 3; top: calc(70px + var(--st)); left: calc((100% - var(--side)) / 2); transform: translateX(-50%); background: var(--ink); color: var(--panel); border-radius: 8px; padding: 8px 14px; font-size: 14px; font-weight: 600; max-width: 80vw }
+
+#tabs { position: fixed; z-index: 4; top: calc(12px + var(--st)); right: calc(12px + var(--sr)); width: var(--side); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--panel); border: 1px solid var(--line); border-radius: 12px 12px 0 0; overflow: hidden }
+#tabs button { flex-direction: column; gap: 2px; min-height: var(--bar); padding: 0 2px; border: 0; border-radius: 0; background: none; color: var(--mute); font-size: 13px }
+#tabs button[aria-pressed=true] { color: var(--hot); background: none; box-shadow: inset 0 -3px var(--hot) }
+#tabs button:focus-visible { outline-offset: -3px }
+#panel { position: fixed; z-index: 3; top: calc(11px + var(--bar) + var(--st)); right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb)); width: var(--side); overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--line); border-radius: 0 0 12px 12px; padding: 18px 16px 24px; scrollbar-width: thin }
+#panel.shut { display: none } .shut + #tabs { border-radius: 12px }
+.pane { display: none } .pane.on { display: block }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 }
+.inline { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--mute) }
+.inline input { width: 130px; color: var(--ink) } .inline select { color: var(--ink); flex: 1 }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer }
+.sliders label { display: grid; grid-template-columns: minmax(0, 1fr) auto; font-size: 14px; margin-top: 6px }
+.sliders input { grid-column: 1 / -1 } .sliders b { font-variant-numeric: tabular-nums }
+
+.sw { width: 18px; height: 18px; border-radius: 5px; flex: none; display: inline-block; box-shadow: inset 0 0 0 1px #0003 }
+.plate { border-bottom: 1px solid var(--line) }
+.plate > button { width: 100%; min-height: 48px; justify-content: flex-start; border: 0; border-radius: 0; background: none; padding: 0; text-align: left }
+.plate > button span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.plate small { font-size: 14px; font-weight: 400; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap }
+.plate.off > button span:nth-child(2) { text-decoration: line-through; color: var(--mute) }
+.edit { padding: 0 0 16px } .edit > input[type=text] { width: 100% } .edit .seg { margin: 10px 0 4px; width: 100% } .edit .seg button { flex: 1 }
+.num { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 0 12px; align-items: center; font-size: 14px; margin-top: 8px }
+.num input[type=number] { width: 100%; grid-row: 1 / 3; grid-column: 2 }
+
+.type { border-bottom: 1px solid var(--line); padding: 4px 0 8px }
+.type > label { font-weight: 700 } .type > label span { flex: 1 }
+.type div { display: grid; gap: 0; padding-left: 30px }
+.type div label { min-height: 38px; font-size: 14px }
+.type div span { flex: 1 } .type i { width: 22px; height: 6px; border-radius: 3px; flex: none } .type output { color: var(--mute); font-weight: 400; font-variant-numeric: tabular-nums }
+
+.pair { border-bottom: 1px solid var(--line); padding: 4px 0 10px; font-size: 14px }
+.pair > button { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; justify-content: flex-start; gap: 6px }
+.pair > button span:not(.sw) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pair small { margin-left: auto; padding-left: 8px; font-size: 14px; font-weight: 400; color: var(--mute); white-space: nowrap }
+.bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; background: var(--line) } .bar i { height: 100% }
+.dive { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--mute) }
+.warn { width: 100%; justify-content: flex-start; text-align: left; font-weight: 400; font-size: 14px; padding: 10px 12px; margin-top: 8px; line-height: 1.4 }
+#landPick { border: 2px solid var(--hot); border-radius: 10px; padding: 10px 12px; margin: 10px 0 } #landPick p { margin: 0 }
+.exp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line) }
+.exp p { margin: 0; font-size: 14px; color: var(--mute) }
+
+@media (max-width: 860px) {
+  :root { --side: 0px }
+  header { top: calc(8px + var(--st)); left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); flex-wrap: nowrap; gap: 6px }
+  header h1 { font-size: 15px; line-height: 1; padding: 7px 9px } header .seg button { padding: 0 8px; min-width: 40px } header .seg { flex: none }
+  #busy { top: calc(62px + var(--st)); left: 50% ; width: max-content }
+  #tabs { top: auto; left: 0; right: 0; bottom: 0; width: auto; border-width: 1px 0 0; border-radius: 0; padding-bottom: var(--sb) }
+  .shut + #tabs { border-radius: 0 }
+  #tabs button[aria-pressed=true] { box-shadow: inset 0 3px var(--hot) }
+  #panel { top: auto; left: 0; right: 0; bottom: calc(var(--bar) + var(--sb)); width: auto; height: 46dvh; border-width: 1px 0 0; border-radius: 14px 14px 0 0 }
+  #read { left: 12px; right: 12px; max-width: none; bottom: calc(var(--bar) + 12px + var(--sb)) }
+}
+@media (max-width: 480px) { header h1 { font-size: 14px; max-width: 7.4em; padding: 8px } }
+@media (max-width: 860px) and (orientation: landscape) and (max-height: 520px) { #panel { left: auto; width: 360px; height: auto; top: calc(8px + var(--st)); border-radius: 14px 0 0 0; border-width: 1px 0 0 1px } #read { right: auto; max-width: 340px } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }

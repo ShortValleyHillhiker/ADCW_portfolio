@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plate boundary lab 2</title>
+<meta name="description" content="A plate tectonics tool for worldbuilders. Make or upload tectonic plates on a globe, give each a motion by dragging an arrow or setting an Euler pole, upload or paint continents, and see what every boundary does: ridges, trenches with island arcs, rifts, collisions and faults, with zones around them. Exports layered PNG maps to paint over in Procreate and a settings file. Also called a tectonic plate editor or plate boundary map maker.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="over" tabindex="0" role="application" aria-label="Globe. Drag to turn, pinch or scroll to zoom, tap a plate to select it. Arrow keys turn, plus and minus zoom."></canvas>
+</main>
+
+<header>
+  <h1>Plate boundary lab</h1>
+  <div class="seg" role="group" aria-label="View">
+    <button id="vGlobe" type="button">Globe</button><button id="vFlat" type="button">Map</button>
+  </div>
+  <div class="seg">
+    <button id="undo" type="button" aria-label="Undo" title="Undo (Ctrl Z)"><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button><button id="redo" type="button" aria-label="Redo" title="Redo (Ctrl Shift Z)"><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button><button id="home" type="button" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></svg></button>
+  </div>
+</header>
+
+<div id="read" aria-live="polite"></div>
+<div id="busy" role="status" hidden></div>
+
+<section id="panel" aria-label="Controls">
+  <div class="pane" id="p-world">
+    <h2>Make a world</h2>
+    <div class="row"><button id="random" class="pri" type="button">New random world</button><label class="inline">Seed <input id="seed" type="number" min="0" step="1" inputmode="numeric"></label></div>
+    <div id="genSliders" class="sliders"></div>
+    <label class="check"><input type="checkbox" id="steps"> Ridge steps, on ocean floor only</label>
+    <label class="inline">Map detail <select id="detail"><option value="1024">Normal, 1024 × 512</option><option value="2048">Fine, 2048 × 1024 (slower)</option></select></label>
+    <p class="note">Detail applies to the next world or upload.</p>
+
+    <h2>Use your own plates</h2>
+    <p class="note">One flat colour per plate on a 2:1 map whose left and right edges meet. Thin outlines are dropped. Add the settings file in the same pick to bring the motions back.</p>
+    <div class="row"><label class="btn"><input id="upPlates" type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,.json,application/json">Upload plate map</label></div>
+
+    <h2>Continents</h2>
+    <p class="note">All ocean until you upload or paint land. Your land stays when you make new plates.</p>
+    <div class="row"><label class="btn"><input id="upCrust" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg">Upload crust map</label><button id="noCrust" type="button">All ocean</button></div>
+    <div id="landPick" hidden></div>
+    <div class="row" role="group" aria-label="Paint crust"><button id="paintLand" type="button" aria-pressed="false">Paint land</button><button id="paintSea" type="button" aria-pressed="false">Paint ocean</button></div>
+    <div id="brushBox" class="sliders" hidden></div>
+  </div>
+
+  <div class="pane" id="p-plates">
+    <h2>Plates</h2>
+    <p class="note">Tap a plate here or on the globe, then drag its arrow or its pole.</p>
+    <div id="plates"></div>
+  </div>
+
+  <div class="pane" id="p-lines">
+    <h2>Boundary types</h2>
+    <p class="note">Ticked types show on the globe, the map and in every saved image. Lengths are in thousands of km.</p>
+    <div id="types"></div>
+    <div id="ruleSliders" class="sliders"></div>
+    <div id="warnBox"><h2>Worth a look</h2><div id="warns"></div></div>
+    <h2>Plate pairs</h2>
+    <p class="note">Share of each shared boundary by type, longest first. Tap to see its fastest point.</p>
+    <div id="pairs"></div>
+  </div>
+
+  <div class="pane" id="p-layers">
+    <h2>Show</h2>
+    <div id="layers"></div>
+    <h2>Zone widths</h2>
+    <p class="note">Strength follows speed. Collisions widen and narrow with speed around this width.</p>
+    <div id="zoneSliders" class="sliders"></div>
+    <div class="row"><button id="zoneReset" type="button">Back to suggested widths</button></div>
+  </div>
+
+  <div class="pane" id="p-save">
+    <h2>Save images</h2>
+    <label class="inline">Width <select id="size"></select></label>
+    <div id="exports"></div>
+    <div class="row"><button id="expAll" class="pri" type="button">Save everything as a zip</button></div>
+    <p class="note">The zip holds one zone image and one line image per ticked type, ready to use as separate layers.</p>
+    <h2>Settings file</h2>
+    <p class="note">Names, motions, sliders and seed, matched to plates by colour. A made-up world comes back from this file alone. For your own map, load the image too.</p>
+    <div class="row"><button id="saveJson" type="button">Save settings</button><label class="btn"><input id="upJson" type="file" accept=".json,application/json">Load settings</label></div>
+    <div id="saved" class="note" aria-live="polite"></div>
+  </div>
+</section>
+
+<nav id="tabs" aria-label="Panels"></nav>
+
+<script src="core.js"></script>
+<script src="view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
