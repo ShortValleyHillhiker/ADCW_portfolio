@@ -11,30 +11,36 @@
   const MOTION = ['Pulls apart', 'Pushes together', 'Slides past', 'Too slow'];
   const TYPES = ['Mid-ocean ridge', 'Young ocean, just rifted', 'Rift valley', 'Trench and island arc', 'Trench and coastal volcanoes', 'Collision belt', 'Fracture zone', 'Coastal fault', 'Long fault on land', 'Weak, wide zone', 'Weak, wide zone', 'Weak, wide zone'];
   const CRUST = ['ocean and ocean', 'ocean and continent', 'continent and continent'];
-  const LAYERS = [['plates', 'Plate colours'], ['crust', 'Continents, coasts and shelves'], ['zones', 'Zones'], ['lines', 'Boundary lines'], ['teeth', 'Teeth on the side that stays on top'], ['arrows', 'Motion arrows'], ['poles', 'Euler poles'], ['junctions', 'Points where three or more plates meet'], ['grid', 'Latitude and longitude lines']];
+  const LAYERS = [['plates', 'Plate colours'], ['crust', 'Continents, coasts and shelves'], ['zones', 'Zones'], ['lines', 'Boundary lines'], ['teeth', 'Teeth on the side that stays on top'], ['arrows', 'Motion arrows'], ['poles', 'Euler poles'], ['junctions', 'Points where three or more plates meet'], ['grid', 'Latitude and longitude lines'], ['relief', 'Elevation: land height, shelves and sea depth, after a run'], ['sutures', 'Sutures, where old blocks of continent meet']];
   const SLIDERS = {
     genSliders: ['gen', [['large', 'Large plates', 2, 24, 1], ['small', 'Small plates', 0, 30, 1], ['variety', 'Size variety', 0, 100, 1, '%'], ['rough', 'Rough edges', 0, 100, 1, '%'], ['shaping', 'Motion shaping', 0, 100, 1, '%']]],
+    growSliders: ['gen', [['land', 'Land', 5, 60, 1, '%'], ['history', 'History before today', 100, 800, 50, ' Myr']]],
     brushBox: ['ui', [['brush', 'Brush radius', 60, 1500, 20, ' km']]],
     ruleSliders: ['set', [['slow', 'Too slow below', 0, 4, .25, ' cm/yr'], ['band', 'Counts as sliding within', 5, 60, 5, '° of sideways']]],
+    simSliders: ['sim', [['dt', 'Each step', 1, 10, 1, ' Myr'], ['forces', 'Motions follow trenches and ridges', 0, 100, 5, '%'], ['breakups', 'Breakups', 0, 4, .5, ' per 100 Myr'], ['arcs', 'Island arcs grow', 0, 100, 5, '%'], ['wear', 'Mountains wear down over', 40, 400, 10, ' Myr'], ['dock', 'Blocks dock below', 0, 3, .1, '% of the planet']]],
     zoneSliders: ['set', [['ridge', 'Ocean ridge or fault', 20, 400, 10, ' km'], ['trench', 'Trench, diving side', 20, 300, 10, ' km'], ['arc', 'Trench to volcanoes', 80, 500, 10, ' km'], ['rift', 'Continental rift or fault', 50, 800, 10, ' km'], ['collision', 'Collision belt', 150, 2000, 50, ' km'], ['faint', 'Slow zones are wider by', 1, 5, .25, '×']]],
   };
-  const FILES = [['plates', 'Plate map', 'Flat colours with hard edges. Paint over it and upload it again.'], ['lines', 'Boundary lines', 'Clear background, with teeth.'], ['zones', 'Zones', 'Clear background, stronger where faster.'], ['crust', 'Crust map', 'Two flat colours, land and ocean.'], ['arrows', 'Motion arrows', 'Clear background.']];
-  const ICONS = { world: ['World', 'M12 3v18M3 12h18M5 5l14 14M19 5 5 19'], plates: ['Plates', 'M3 8l7-5 5 4 6 1v9l-6 4-5-3-7 1zM10 3v7l5 4v7M10 10l-7 3'], lines: ['Boundaries', 'M3 17l4-6 4 3 4-8 6 3M7 11l1-5M15 6l3-3'], layers: ['Layers', 'm12 3 9 5-9 5-9-5zM3 13l9 5 9-5'], save: ['Save', 'M12 4v11M7 11l5 5 5-5M4 20h16'] };
+  const FILES = [['plates', 'Plate map', 'Flat colours with hard edges. Paint over it and upload it again.'], ['lines', 'Boundary lines', 'Clear background, with teeth.'], ['zones', 'Zones', 'Clear background, stronger where faster.'], ['crust', 'Crust map', 'Two flat colours, land and ocean.'], ['arrows', 'Motion arrows', 'Clear background.'], ['relief', 'Heightmap', 'Grey: sea level is mid-grey, white is the highest land, black the deepest sea. After a run.'], ['sutures', 'Sutures', 'Clear background, red where blocks meet. After a run.']];
+  const ICONS = { world: ['World', 'M12 3v18M3 12h18M5 5l14 14M19 5 5 19'], draw: ['Draw', 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4'], time: ['Time', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'], plates: ['Plates', 'M3 8l7-5 5 4 6 1v9l-6 4-5-3-7 1zM10 3v7l5 4v7M10 10l-7 3'], lines: ['Boundaries', 'M3 17l4-6 4 3 4-8 6 3M7 11l1-5M15 6l3-3'], layers: ['Layers', 'm12 3 9 5-9 5-9-5zM3 13l9 5 9-5'], save: ['Save', 'M12 4v11M7 11l5 5 5-5M4 20h16'] };
 
   let world = null, geo = null, cls = null, sides = null, shelf = null;
-  let gen = { ...C.GEN }, set = { ...C.DEFAULTS };
-  let ui = { tab: innerWidth > 860 ? 'world' : '', flat: false, mask: 4095, detail: 1024, brush: 300, edit: 'heading', size: 4096, show: { plates: true, crust: true, zones: true, lines: true, teeth: true, arrows: true, poles: false, junctions: true, grid: false } };
+  let gen = { ...C.GEN }, set = { ...C.DEFAULTS }, sim = { ...C.SIM };
+  let ui = { tab: innerWidth > 860 ? 'world' : '', flat: false, mask: 4095, detail: 1024, brush: 300, tool: 'land', edit: 'heading', size: 4096, show: { plates: true, crust: true, zones: true, lines: true, teeth: true, arrows: true, poles: false, junctions: true, grid: false, relief: true, sutures: true } };
   let cam = { lat: 18, lon: 0, z: 1 }, sel = -1, hist = [], at = -1, paint = null, landPick = null, spot = null;
   const isPhone = () => innerWidth <= 860;
 
   // ---- worker: heavy steps run off the page ----------------------------------
   const Jobs = C => {
+    let S = null;
     const build = ({ cand, on, crust, W }) => { const geo = C.geometry(cand, on, W); if (!geo) return null; const g = C.grid(W); return { geo, sides: C.crustSides(geo.B, geo.lab, crust, g), shelf: C.shelf(crust, geo.dist, g) }; };
     return {
       build,
-      make: ({ gen, W, set, crust }) => { const w = C.generate(gen, W, set); return { ...w, crust, ...build({ cand: w.cand, on: w.plates.map(() => true), crust, W }) }; },
+      make: ({ gen, W, set, crust }) => { const w = C.generate(gen, W, set), gr = gen.grow ? C.growContinents({ seed: gen.seed, land: gen.land, history: gen.history }, W, w.cand, w.plates) : null; if (gr) crust = gr.crust; return { ...w, crust, rock: gr ? gr.rock : null, ...build({ cand: w.cand, on: w.plates.map(() => true), crust, W }) }; },
       shelf: ({ crust, dist, W }) => C.shelf(crust, dist, C.grid(W)),
-      flat: ({ px, W }) => C.flatColours(px, C.grid(W))
+      flat: ({ px, W }) => C.flatColours(px, C.grid(W)),
+      // The running world lives here, between steps.
+      simStart: a => { S = C.simStart(a); return true; },
+      simStep: ({ dt, opt, plates, start }) => { if (!S || start) { if (!start) throw Error('restart'); S = C.simStart(start); } C.simMotions(S, plates); const r = C.simStep(S, dt, opt); return { ...r, ...build({ cand: r.cand, on: r.plates.map(() => true), crust: r.crust, W: S.W }) }; }
     };
   };
   let worker = null, calls = new Map(), callId = 0; const local = Jobs(C);
@@ -54,7 +60,7 @@
   /** Run an async step; only the latest one may land, so fast slider drags and
    *  undo never finish out of order. */
   async function step(label, fn) {
-    const t = ++turn; waiting = true; say(label);
+    stopSim(); const t = ++turn; waiting = true; say(label);
     try { const r = await fn(() => t === turn); if (t === turn && r !== false) say(typeof r === 'string' ? r : '', typeof r === 'string' ? 6000 : 0); }
     catch (e) { console.error(e); if (t === turn) say(e.message || 'Something went wrong.', 6000); }
     if (t === turn) waiting = false;
@@ -62,12 +68,14 @@
   /** A direct edit beats a rebuild that is still on its way. */
   const now = () => { if (waiting) { turn++; waiting = false; say(''); } };
   const flips = () => world.flips.map(f => { const [a, b] = f.split('|').map(k => world.plates.findIndex(p => p.key === k)); return a < 0 || b < 0 ? -1 : C.pairKey(a, b); });
-  function classify() { cls = C.classify(geo, world.plates, sides, set, flips()); view.setMotion(cls, world.plates); draw(); live(); }
+  /** Who dives at each trench, as a run left it. */
+  const forced = () => { if (!world.dives) return null; const m = new Map(), ix = new Map(world.plates.map((p, i) => [p.key, i])); for (const [a, b, d] of world.dives) if (ix.has(a) && ix.has(b) && ix.has(d)) m.set(C.pairKey(ix.get(a), ix.get(b)), ix.get(d)); return m; };
+  function classify() { cls = C.classify(geo, world.plates, sides, set, flips(), forced()); view.setMotion(cls, world.plates); draw(); live(); }
   /** Put a world on screen, rerunning only what its changed parts need. */
   function land(w, built) {
-    const shape = !world || w.cand !== world.cand || built, crust = !world || w.crust !== world.crust || built; world = w;
+    const world0 = world || {}, shape = !world || w.cand !== world.cand || built, crust = !world || w.crust !== world.crust || built; world = w;
     if (built) { ({ geo, sides, shelf } = built); view.setShape(geo); }
-    if (shape || crust) { if (!built) sides = C.crustSides(geo.B, geo.lab, w.crust, C.grid(w.W)); view.setCrust(w.crust, shelf); }
+    if (shape || crust || w.rock !== world0.rock) { if (!built) sides = C.crustSides(geo.B, geo.lab, w.crust, C.grid(w.W)); view.setCrust(w.crust, shelf, w.rock); }
     if (sel >= w.plates.length || (sel >= 0 && !w.plates[sel].isPlate && shape)) sel = -1;
     classify();
   }
@@ -82,13 +90,13 @@
   }
   function commit() { hist = hist.slice(0, at + 1); hist.push({ world, set, gen }); if (hist.length > 60) hist.shift(); at = hist.length - 1; panel(); save(); }
   function travel(d) {
-    const h = hist[at + d]; if (!h || stroke) return; at += d; ({ set, gen } = h); landPick = null;
+    if (stroke) return; stopSim(); const h = hist[at + d]; if (!h) return; at += d; ({ set, gen } = h); landPick = null;
     step('', async fresh => { if (await show(h.world, fresh)) { classify(); panel(); save(); } });
   }
 
-  const make = () => step('Making plates…', async fresh => {
+  const make = () => step(gen.grow ? 'Making plates and growing continents…' : 'Making plates…', async fresh => {
     const W = +ui.detail, r = await job('make', { gen, W, set, crust: world ? resample(world.crust, W) : new Uint8Array(W * W / 2) }); if (!fresh()) return false;
-    sel = -1; landPick = null; land({ cand: r.cand, crust: r.crust, plates: r.plates, flips: [], W, made: true }, r); commit();
+    sel = -1; landPick = null; log = []; land({ cand: r.cand, crust: r.crust, plates: r.plates, flips: [], W, made: true, ...r.rock ? { rock: r.rock, time: 0 } : {} }, r); commit();
   });
   function resample(a, W) { const W0 = Math.sqrt(a.length * 2), N = W * W / 2; if (W0 === W) return a; const o = new Uint8Array(N); for (let y = 0; y < W / 2; y++) for (let x = 0; x < W; x++) o[y * W + x] = a[(y * W0 / W | 0) * W0 + (x * W0 / W | 0)]; return o; }
   async function setCrust(crust, fresh) { if (await show({ ...world, crust }, fresh)) commit(); else return false; }
@@ -138,16 +146,16 @@
       const q = C.norm(C.add(C.scale(from, 1 - s / n), p, s / n)), la = C.latlon(q).lat, a = Math.max(0, Math.floor((90 - la - r / D) / 180 * g.H)), b = Math.min(g.H - 1, Math.ceil((90 - la + r / D) / 180 * g.H));
       for (let y = a; y <= b; y++) for (let x = 0, i = y * g.W; x < g.W; x++, i++) if (g.cLat[y] * (g.cLon[x] * q[0] + g.sLon[x] * q[1]) + g.sLat[y] * q[2] > cut) stroke.crust[i] = v;
     }
-    stroke.p = p; stroke.raf ||= requestAnimationFrame(() => { if (!stroke) return; stroke.raf = 0; sides = C.crustSides(geo.B, geo.lab, stroke.crust, g); view.setCrust(stroke.crust); classify(); });
+    stroke.p = p; stroke.raf ||= requestAnimationFrame(() => { if (!stroke) return; stroke.raf = 0; sides = C.crustSides(geo.B, geo.lab, stroke.crust, g); view.setCrust(stroke.crust, null, world.rock); classify(); });
   }
-  const dropStroke = () => { if (!stroke) return; stroke = null; sides = C.crustSides(geo.B, geo.lab, world.crust, C.grid(world.W)); view.setCrust(world.crust, shelf); classify(); };
+  const dropStroke = () => { if (!stroke) return; stroke = null; sides = C.crustSides(geo.B, geo.lab, world.crust, C.grid(world.W)); view.setCrust(world.crust, shelf, world.rock); classify(); };
   over.addEventListener('pointerdown', e => {
-    if (!world || e.button) return; e.preventDefault(); over.focus({ preventScroll: true }); cancelAnimationFrame(fly);
+    if (!world || e.button) return; e.preventDefault(); if (e.pointerType === 'mouse') over.focus({ preventScroll: true });     // a focused canvas gets a frame on phones cancelAnimationFrame(fly);
     try { over.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
     pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0;
     if (pts.size > 1) { dropStroke(); if (drag && drag.kind !== 'turn') commit(); drag = null; return; }
     const p = where(e);
-    if (paint && p) { now(); stroke = { crust: world.crust.slice() }; brush(p); return; }
+    if (paint && p) { stopSim(); now(); stroke = { crust: world.crust.slice() }; brush(p); return; }
     drag = { kind: grabAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 16 : 28) || 'turn', t: performance.now(), far: 0 }; over.classList.add('grab');
   });
   over.addEventListener('pointermove', e => {
@@ -170,8 +178,8 @@
     if (!pts.delete(e.pointerId)) return; pinch = 0; over.classList.remove('grab');
     if (stroke && !pts.size) {
       if (e.type === 'pointercancel') return dropStroke();
-      const crust = stroke.crust; stroke = null; world = { ...world, crust }; sides = C.crustSides(geo.B, geo.lab, crust, C.grid(world.W)); view.setCrust(crust, shelf); classify(); commit();
-      const w = world; job('shelf', { crust, dist: geo.dist, W: w.W }).then(s => { if (world.crust === crust && s.length === crust.length) { shelf = s; if (!stroke) { view.setCrust(crust, s); draw(); } } }); return;
+      const crust = stroke.crust; stroke = null; world = { ...world, crust }; sides = C.crustSides(geo.B, geo.lab, crust, C.grid(world.W)); view.setCrust(crust, shelf, world.rock); classify(); commit();
+      const w = world; job('shelf', { crust, dist: geo.dist, W: w.W }).then(s => { if (world.crust === crust && s.length === crust.length) { shelf = s; if (!stroke) { view.setCrust(crust, s, world.rock); draw(); } } }); return;
     }
     if (!drag) return; const d = drag; drag = null;
     if (d.kind !== 'turn') { if (d.far) commit(); return; }
@@ -266,27 +274,29 @@ ${ui.edit === 'heading' ? num('heading', 'Heading, ° from north', 0, 359, 1, v.
     $(id).innerHTML = list.map(([k, label, min, max, st, unit = '']) => `<label for="S-${k}">${label}<b id="V-${k}" data-u="${unit}"></b><input type="range" id="S-${k}" data-k="${k}" min="${min}" max="${max}" step="${st}"></label>`).join('');
     $(id).addEventListener('input', e => {
       const k = e.target.dataset.k, v = +e.target.value; $('V-' + k).textContent = v + $('V-' + k).dataset.u;
-      if (group === 'set') { now(); set = { ...set, [k]: v }; classify(); } else if (group === 'gen') gen = { ...gen, [k]: v }; else ui[k] = v;
+      if (group === 'set') { now(); set = { ...set, [k]: v }; classify(); } else if (group === 'gen') gen = { ...gen, [k]: v }; else if (group === 'sim') sim = { ...sim, [k]: v }; else ui[k] = v;
     });
-    $(id).addEventListener('change', () => { if (id === 'genSliders') make(); else if (group === 'set') commit(); else save(); });
+    $(id).addEventListener('change', () => { if (id === 'genSliders' || id === 'growSliders') make(); else if (group === 'set') commit(); else save(); });
   }
-  const groups = () => ({ gen, set, ui });
+  const groups = () => ({ gen, set, ui, sim });
 
   $('layers').innerHTML = LAYERS.map(([k, t]) => `<label class="check"><input type="checkbox" id="L-${k}" data-k="${k}"> ${t}</label>`).join('');
   $('layers').addEventListener('change', e => { ui.show[e.target.dataset.k] = e.target.checked; draw(); save(); });
   $('zoneReset').onclick = () => { const { slow, band } = set; now(); set = { ...C.DEFAULTS, slow, band }; classify(); commit(); };
 
   function worldPane() {
-    $('seed').value = gen.seed; $('steps').checked = gen.steps; $('detail').value = ui.detail;
-    $('paintLand').setAttribute('aria-pressed', paint === 'land'); $('paintSea').setAttribute('aria-pressed', paint === 'sea'); $('brushBox').hidden = !paint; over.classList.toggle('paint', !!paint);
+    $('seed').value = gen.seed; $('steps').checked = gen.steps; $('grow').checked = gen.grow; $('growSliders').hidden = !gen.grow; $('detail').value = ui.detail;
+    for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === ui.tool); over.classList.toggle('paint', !!paint);
+    $('drawHint').textContent = ui.tool === 'move' ? 'Drag to turn the globe, pinch or scroll to zoom.' : matchMedia('(pointer: coarse)').matches ? 'One finger paints. Two fingers turn and zoom.' : 'Drag to paint. Scroll to zoom, or pick Move to turn the globe.';
     const l = landPick; $('landPick').hidden = !l;
     if (l) $('landPick').innerHTML = `<p><strong>Which colours are land?</strong>${l.sure ? '' : ' The map does not make it clear, so please check.'}</p>${l.colours.map((c, i) => `<label class="check"><input type="checkbox" data-c="${i}"${l.land[i] ? ' checked' : ''}><span class="sw" style="background:${c}"></span>${c}</label>`).join('')}`;
   }
   function sliderValues() { for (const [, [group, list]] of Object.entries(SLIDERS)) for (const [k] of list) { const v = groups()[group][k]; $('S-' + k).value = v; $('V-' + k).textContent = v + $('V-' + k).dataset.u; } }
   function panel() {
+    paint = ui.tab === 'draw' && ui.tool !== 'move' ? ui.tool : null;
     $('undo').disabled = at < 1; $('redo').disabled = at >= hist.length - 1; $('vGlobe').setAttribute('aria-pressed', !ui.flat); $('vFlat').setAttribute('aria-pressed', ui.flat);
-    for (const k in ICONS) { $('p-' + k).classList.toggle('on', ui.tab === k); $('tab-' + k).setAttribute('aria-pressed', ui.tab === k); } $('panel').classList.toggle('shut', !ui.tab);
-    sliderValues(); ticks(); for (const [k] of LAYERS) $('L-' + k).checked = ui.show[k]; worldPane(); if (world && ui.tab === 'plates') platesPane(); if (world && ui.tab === 'lines') linesPane(); readout();
+    for (const k in ICONS) { $('p-' + k).classList.toggle('on', ui.tab === k); $('tab-' + k).setAttribute('aria-pressed', ui.tab === k); } $('panel').classList.toggle('shut', !ui.tab); $('panel').classList.toggle('short', ui.tab === 'draw');
+    sliderValues(); ticks(); timePane(); for (const [k] of LAYERS) $('L-' + k).checked = ui.show[k]; worldPane(); if (world && ui.tab === 'plates') platesPane(); if (world && ui.tab === 'lines') linesPane(); readout();
   }
   /** Keep the open panel's numbers true while something is being dragged. */
   let liveRaf = 0;
@@ -299,7 +309,7 @@ ${ui.edit === 'heading' ? num('heading', 'Heading, ° from north', 0, 359, 1, v.
     });
   }
   $('tabs').innerHTML = Object.entries(ICONS).map(([k, [t, d]]) => `<button type="button" id="tab-${k}" data-tab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</button>`).join('');
-  const tab = k => { ui.tab = ui.tab === k ? '' : k; if (ui.tab !== 'world') paint = null; $('panel').scrollTop = 0; panel(); draw(); save(); if (ui.tab === 'plates' && sel >= 0) document.querySelector('.plate.on').scrollIntoView({ block: 'start' }); };
+  const tab = k => { ui.tab = ui.tab === k ? '' : k; $('panel').scrollTop = 0; panel(); draw(); save(); if (ui.tab === 'plates' && sel >= 0) document.querySelector('.plate.on').scrollIntoView({ block: 'start' }); };
   $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
 
   $('vGlobe').onclick = () => { ui.flat = false; cam.z = 1; panel(); draw(); save(); };
@@ -310,9 +320,58 @@ ${ui.edit === 'heading' ? num('heading', 'Heading, ° from north', 0, 359, 1, v.
   $('random').onclick = () => { gen = { ...gen, seed: Math.floor(Math.random() * 1e9) }; make(); };
   $('seed').onchange = e => { gen = { ...gen, seed: Math.abs(Math.floor(+e.target.value)) % 2 ** 31 || 0 }; make(); };
   $('steps').onchange = e => { gen = { ...gen, steps: e.target.checked }; make(); };
+  $('grow').onchange = e => { gen = { ...gen, grow: e.target.checked }; make(); };
   $('detail').onchange = e => { ui.detail = +e.target.value; save(); };
   $('noCrust').onclick = () => { landPick = null; step('Flooding…', fresh => setCrust(new Uint8Array(world.crust.length), fresh)); };
-  for (const [id, v] of [['paintLand', 'land'], ['paintSea', 'sea']]) $(id).onclick = () => { paint = paint === v ? null : v; worldPane(); draw(); };
+  $('p-draw').querySelector('.tools').onclick = e => { const b = e.target.closest('[data-tool]'); if (b) { ui.tool = b.dataset.tool; panel(); draw(); save(); } };
+  over.addEventListener('contextmenu', e => e.preventDefault());       // long press on a phone
+
+  // ---- deep time ---------------------------------------------------------------
+  // The worker keeps the moving world between steps. It starts again from the
+  // world on screen whenever that world's shapes or crust are not the ones its
+  // last step made: after an undo, an upload or some painting. A whole run is one
+  // undo step.
+  let simFrom = null, running = false, ran = 0, simTok = 0, log = [];
+  const simMeta = w => w.plates.map(({ key, name, colour, pole, rate, reference }) => ({ key, name, colour, pole, rate, reference }));
+  function stopSim() {
+    if (!running && !ran) return; running = false; simTok++;
+    if (ran) { ran = 0; commit(); } else timePane();
+  }
+  async function simOnce() {
+    const tok = simTok, w = world, same = simFrom && w.cand === simFrom.cand && w.crust === simFrom.crust && w.rock === simFrom.rock && w.plates.every(p => p.isPlate);
+    const begin = () => {
+      const rock = w.rock ? C.fitRock(w.crust, w.rock, w.W) : C.initRock(w.crust, geo, cls);
+      const dives = [...cls.pairs.values()].filter(q => q.oo && q.dives >= 0).map(q => [q.a, q.b, q.dives]);
+      return { lab: geo.lab, crust: w.crust, rock, plates: w.plates, W: w.W, time: w.time || 0, seed: (gen.seed + (w.time | 0) * 31) | 0, dives };
+    };
+    const sent = world.plates, ask = start => job('simStep', { dt: sim.dt, opt: sim, plates: simMeta(world), start });
+    let r; try { r = await ask(same ? null : begin()); } catch (e) { if (e.message !== 'restart') throw e; r = await ask(begin()); }     // the worker was lost and the page took over
+    if (tok !== simTok) { simFrom = null; return false; }
+    // Motions changed while the step ran win over the ones it used.
+    const mine = new Map(world.plates.filter((p, i) => p !== sent[i]).map(p => [p.key, p]));
+    const plates = r.plates.map(p => { const q = mine.get(p.key); return q ? { ...p, name: q.name, pole: q.pole, rate: q.rate, reference: q.reference } : p; });
+    sel = sel >= 0 && world.plates[sel] ? plates.findIndex(p => p.key === world.plates[sel].key) : -1;
+    land({ cand: r.cand, crust: r.crust, rock: r.rock, time: r.time, dives: r.dives, plates: C.oneReference(plates, r.geo.area), flips: [], W: w.W, made: false }, r);
+    simFrom = world; ran++;
+    for (const e of r.events) log.unshift(e); log = log.slice(0, 60);
+    save(); return true;
+  }
+  async function run(steps) {
+    if (running) return stopSim(); if (!world) return;
+    if (waiting) { say('Finishing the last change…'); for (let k = 0; waiting && k < 300; k++) await new Promise(r => setTimeout(r, 50)); if (waiting) return say('Still busy. Try again in a moment.', 4000); say(''); }
+    running = true; const tok = ++simTok; timePane();
+    try { for (let k = 0; running && tok === simTok && k < steps; k++) { if (!await simOnce()) break; timePane(); } }
+    catch (e) { console.error(e); say(e.message || 'Something went wrong.', 6000); simFrom = null; }
+    if (tok === simTok) { running = false; if (ran) { ran = 0; commit(); } else timePane(); }
+  }
+  function timePane() {
+    $('clock').textContent = Math.round(world && world.time || 0); $('run').textContent = running ? 'Pause' : 'Run'; $('run').setAttribute('aria-pressed', running); $('once').disabled = running;
+    $('sutureRift').checked = sim.sutureRift; $('logBox').hidden = !log.length;
+    if (ui.tab === 'time') $('log').innerHTML = log.map((e, i) => `<button type="button" class="ev" data-i="${i}"${e.p ? '' : ' disabled'}><b>${Math.round(e.time)}</b> ${esc(e.text)}</button>`).join('');
+  }
+  $('run').onclick = () => run(Infinity); $('once').onclick = () => run(1);
+  $('sutureRift').onchange = e => { sim = { ...sim, sutureRift: e.target.checked }; save(); };
+  $('log').addEventListener('click', e => { const b = e.target.closest('.ev'); if (!b) return; const ev = log[b.dataset.i]; if (ev && ev.p) { spot = ev.p; goTo(ev.p); readout(); } });
 
   // ---- files in --------------------------------------------------------------
   /** Read an image as W x W/2 pixels, taking single pixels, never blends. */
@@ -332,7 +391,7 @@ ${ui.edit === 'heading' ? num('heading', 'Heading, ° from north', 0, 359, 1, v.
   function readSettings(text) { let o; try { o = JSON.parse(text); } catch { throw Error('That settings file is not valid JSON.'); } const plates = Array.isArray(o) ? o : o.plates; if (!Array.isArray(plates)) throw Error('That file has no plate settings in it.'); return { o, plates }; }
   function takeSettings(o) {       // sliders, read defensively: the file may be hand-edited
     const pick = (from, base, names) => { const r = { ...base }; if (from) for (const n of names) { const s = Object.values(SLIDERS).flatMap(x => x[1]).find(x => x[0] === n); if (Number.isFinite(from[n])) r[n] = s ? C.clamp(from[n], s[2], s[3]) : Math.abs(Math.floor(from[n])); } return r; };
-    set = pick(o.settings || o, set, Object.keys(C.DEFAULTS)); gen = pick(o.generator, gen, ['seed', 'large', 'small', 'variety', 'rough', 'shaping']); if (o.generator) gen.steps = !!o.generator.steps;
+    set = pick(o.settings || o, set, Object.keys(C.DEFAULTS)); gen = pick(o.generator, gen, ['seed', 'large', 'small', 'variety', 'rough', 'shaping', 'land', 'history']); if (o.generator) { gen.steps = !!o.generator.steps; gen.grow = !!o.generator.grow; }
     return Array.isArray(o.flips) ? o.flips.filter(f => /^#[0-9a-f]{6}\|#[0-9a-f]{6}$/.test(f)) : [];
   }
   const some = l => l.slice(0, 6).join(', ') + (l.length > 6 ? ` and ${l.length - 6} more` : '');
@@ -393,7 +452,7 @@ ${ui.edit === 'heading' ? num('heading', 'Heading, ° from north', 0, 359, 1, v.
   $('saveJson').onclick = () => saveFile(async () => { await give('plate-settings.json', settingsFile(), 'application/json'); return 'plate-settings.json'; });
   $('expAll').onclick = () => saveFile(async () => {
     const files = [], w = size(), has = new Float64Array(12); cls.pairs.forEach(q => q.km.forEach((v, i) => has[i] += v));
-    for (const k of world.crust.includes(1) ? ['plates', 'crust', 'arrows'] : ['plates', 'arrows']) files.push({ name: k + '.png', data: await view.png(k, w, ui.mask) });
+    for (const k of [...world.crust.includes(1) ? ['plates', 'crust', 'arrows'] : ['plates', 'arrows'], ...world.rock ? ['relief', 'sutures'] : []]) files.push({ name: k + '.png', data: await view.png(k, w, ui.mask) });
     for (let c = 0; c < 10; c++) { const bits = c === 9 ? 7 << 9 : 1 << c, km = c === 9 ? has[9] + has[10] + has[11] : has[c]; if (!(ui.mask & bits) || !km) continue; $('saved').textContent = `Drawing ${TYPES[c].toLowerCase()}…`; for (const k of ['lines', 'zones']) files.push({ name: `${k}-${slug(c)}.png`, data: await view.png(k, w, ui.mask & bits) }); }
     files.push({ name: 'plate-settings.json', data: new TextEncoder().encode(settingsFile()) }); await give('plate-lab.zip', C.zip(files), 'application/zip'); return `plate-lab.zip with ${files.length} files`;
   });
@@ -401,18 +460,21 @@ ${ui.edit === 'heading' ? num('heading', 'Heading, ° from north', 0, 359, 1, v.
   // ---- remembering ------------------------------------------------------------
   let saveT;
   function save() { clearTimeout(saveT); saveT = setTimeout(store2, 600); }
-  function store2() { if (!world) return; try { localStorage.setItem(STORE, JSON.stringify({ v: 3, gen, set, ui: { ...ui, tab: undefined }, world: { W: world.W, made: world.made, plates: world.plates, flips: world.flips, cand: C.pack(world.cand), crust: C.pack(world.crust) } })); } catch { /* private mode or full: carry on */ } }
+  function store2() { if (!world) return; try { localStorage.setItem(STORE, JSON.stringify({ v: 3, gen, set, ui: { ...ui, tab: undefined }, sim, world: { W: world.W, made: world.made, plates: world.plates, flips: world.flips, cand: C.pack(world.cand), crust: C.pack(world.crust), time: world.time, dives: world.dives, sea: true, rock: world.rock && Object.fromEntries(Object.entries(world.rock).map(([k, a]) => [k, C.pack(a)])) } })); } catch { /* private mode or full: carry on */ } }
   addEventListener('pagehide', store2);
-  function recall() { try { const s = JSON.parse(localStorage.getItem(STORE)), w = s.world, N = w.W * w.W / 2, cand = C.unpack(w.cand, N), crust = C.unpack(w.crust, N); if (!cand || !crust) return null; return { ...s, world: { ...w, cand, crust } }; } catch { return null; } }
+  function recall() { try { const s = JSON.parse(localStorage.getItem(STORE)), w = s.world, N = w.W * w.W / 2, cand = C.unpack(w.cand, N), crust = C.unpack(w.crust, N); if (!cand || !crust) return null;
+    let rock = null; try { if (w.rock) { rock = { thick: C.unpack(w.rock.thick, N), age: C.unpack(w.rock.age, N), oro: C.unpack(w.rock.oro, N), terr: C.unpack(w.rock.terr, N, Uint16Array) }; if (Object.values(rock).some(a => !a)) rock = null; } } catch { rock = null; }
+    if (rock && !w.sea) for (let i = 0; i < N; i++) crust[i] = rock.terr[i] && rock.thick[i] >= C.SEA ? 1 : 0;     // saved before thin crust lay under the sea
+    return { ...s, world: { ...w, cand, crust, rock: rock || undefined, time: rock ? w.time : undefined, dives: rock ? w.dives : undefined } }; } catch { return null; } }
 
   if (!view) say('This browser cannot draw the globe: it needs WebGL 2.');
   else {
     view.onrestore = draw; addEventListener('resize', () => { draw(); readout(); });
     const s = recall();
     if (s && s.ui.keepCrust === false) s.world.crust.fill(0);     // saved when continents were still made up
-    if (s) { delete s.ui.keepCrust; for (const k in gen) if (s.v >= 3 || !['variety', 'shaping'].includes(k) || s.gen[k] !== 60) gen[k] = s.gen[k] ?? gen[k]; set = { ...set, ...s.set }; ui = { ...ui, ...s.ui, tab: ui.tab, show: { ...ui.show, ...s.ui.show } }; }
+    if (s) { delete s.ui.keepCrust; for (const k in gen) if (s.v >= 3 || !['variety', 'shaping'].includes(k) || s.gen[k] !== 60) gen[k] = s.gen[k] ?? gen[k]; set = { ...set, ...s.set }; sim = { ...sim, ...s.sim }; ui = { ...ui, ...s.ui, tab: ui.tab, show: { ...ui.show, ...s.ui.show } }; }
     if (ui.flat) cam.lat = 0; $('size').value = ui.size; if (!$('size').value) $('size').value = ui.size = 'grid'; panel();
     if (s) step('Opening your world…', async fresh => { if (!await show(s.world, fresh)) return false; commit(); }); else make();
-    globalThis.lab = { get world() { return world; }, get geo() { return geo; }, get cls() { return cls; }, view, core: C };     // for tests and the console
+    globalThis.lab = { get world() { return world; }, get geo() { return geo; }, get cls() { return cls; }, view, core: C, goTo, zoom };     // for tests and the console
   }
 }

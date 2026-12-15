@@ -10,25 +10,35 @@ function PlateView(C, canvas, over) {
 precision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;
 uniform usampler2D tCell;   // plate | (nearest boundary cell + 1) << 8
 uniform sampler2D tDist;    // distance to own plate's boundary, 1000 km
-uniform sampler2D tCrust;   // r continent, g shelf
+uniform sampler2D tCrust;   // r continent, g shelf, b relief (land) or depth (sea), a suture
 uniform sampler2D tPal, tZone;
-uniform int uFlat, uOut, uExact, uMask, uShow, uSel;
+uniform int uFlat, uOut, uExact, uMask, uShow, uSel, uRock;
 uniform vec2 uC, uGeo, uY; uniform float uR, uCell, uLine;
 uniform mat3 uF; uniform vec3 uCol[12];
 out vec4 o;
 const float PI = 3.14159265;
-const vec3 SEA = vec3(.105,.235,.29), SHELF = vec3(.30,.50,.53), LAND = vec3(.80,.76,.66);
+const vec3 SEA = vec3(.105,.235,.29), SHELF = vec3(.30,.50,.53), LAND = vec3(.80,.76,.66), MOUNT = vec3(.50,.41,.33), SUTURE = vec3(.66,.14,.10);
+const vec3 LOW = vec3(.62,.66,.50), UP = vec3(.74,.66,.50), PEAK = vec3(.90,.89,.86);
+float hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vnoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// Ridged detail for high ground: sharp crests, so belts read as ranges.
+// Octaves finer than the screen can show are left out, or they shimmer.
+float ridges(vec3 p, float n) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { float f = clamp(n - float(i), 0., 1.); s += a * mix(.5, 1. - abs(2. * vnoise(p) - 1.), f); p = p * 2.03 + 7.1; a *= .5; } return s; }
 
 uint cell(ivec2 c, ivec2 s) {
   if (c.y < 0) { c.y = -1 - c.y; c.x += s.x / 2; } else if (c.y >= s.y) { c.y = 2 * s.y - 1 - c.y; c.x += s.x / 2; }
   c.x = (c.x + s.x) % s.x;
   return texelFetch(tCell, c, 0).r;
 }
-vec2 soft(vec2 uv) {        // smooth B-spline sample of the crust in four taps
+vec4 soft(vec2 uv) {        // smooth B-spline sample of the crust in four taps
   vec2 s = vec2(textureSize(tCrust, 0)), g = uv * s - .5, f = fract(g), b = floor(g) + .5, q = 1. - f;
   vec2 w0 = q * q * q / 6., w1 = 2. / 3. - .5 * f * f * (2. - f), w2 = 2. / 3. - .5 * q * q * (2. - q), w3 = f * f * f / 6.;
   vec2 a = w0 + w1, c = w2 + w3, u = (b - 1. + w1 / a) / s, v = (b + 1. + w3 / c) / s;
-  return a.y * (a.x * texture(tCrust, u).rg + c.x * texture(tCrust, vec2(v.x, u.y)).rg) + c.y * (a.x * texture(tCrust, vec2(u.x, v.y)).rg + c.x * texture(tCrust, v).rg);
+  return a.y * (a.x * texture(tCrust, u) + c.x * texture(tCrust, vec2(v.x, u.y))) + c.y * (a.x * texture(tCrust, vec2(u.x, v.y)) + c.x * texture(tCrust, v));
 }
 void main() {
   o = vec4(0);
@@ -73,8 +83,14 @@ void main() {
   }
   vec3 pal = texelFetch(tPal, ivec2(int(A), 0), 0).rgb;
   if (uOut == 1) { o = vec4(pal, 1); return; }
-  vec2 cr = uExact == 1 ? texelFetch(tCrust, at, 0).rg : soft(uv);
+  vec4 cr = uExact == 1 ? texelFetch(tCrust, at, 0) : soft(uv);
   if (uOut == 4) { o = vec4(cr.r >= .5 ? vec3(216, 196, 143) / 255. : vec3(31, 78, 121) / 255., 1); return; }
+  // Height: crust thickness on land, plus ridged detail where it is high; the
+  // depth of the sea floor follows its age, shelves stay shallow.
+  vec3 sp = vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
+  float hi = smoothstep(.08, .5, cr.b), oct = clamp(log2(uR / 70.), 0., 4.), eh = clamp(cr.b + (hi * .5 + .015) * (ridges(sp * 46., oct) - .45) * .5, 0., 1.);
+  if (uOut == 5) { o = vec4(vec3(cr.r >= .5 ? .5 + .5 * eh : .45 * (1. - cr.b)), 1); return; }
+  if (uOut == 6) { o = vec4(SUTURE, cr.r >= .5 ? smoothstep(.3, .55, cr.a) : 0.); return; }
 
   float za = 0., la = 0.; vec3 tc = vec3(0);
   if (k > 0u) {
@@ -93,8 +109,17 @@ void main() {
   vec3 col = SEA;
   if ((uShow & 2) != 0) {
     float fw = max(fwidth(cr.r), .02), l = smoothstep(.5 - fw * .7, .5 + fw * .7, cr.r);
-    vec3 sea = mix(SEA, SHELF, smoothstep(.0, .25, cr.g) * .55 + cr.g * .2);
-    col = plates ? mix(mix(sea, pal, .42), mix(LAND, pal, .5) * 1.08, l) : mix(sea, LAND, l);
+    bool rock = uRock == 1 && (uShow & 32) != 0;
+    vec3 sea = mix(rock ? mix(SEA * 1.5, SEA * .62, smoothstep(.0, 1., cr.b)) : SEA, SHELF, smoothstep(.0, .25, cr.g) * .55 + cr.g * .2);
+    vec3 land = LAND;
+    if (rock) {
+      land = eh < .12 ? mix(LOW, LAND, eh / .12) : eh < .45 ? mix(LAND, UP, (eh - .12) / .33) : eh < .75 ? mix(UP, MOUNT, (eh - .45) / .3) : mix(MOUNT, PEAK, smoothstep(.86, .98, eh));
+      // Light from the north-west, from how fast height changes across the screen.
+      float k = cr.r >= .5 ? eh : 0.; vec2 gr = vec2(dFdx(k), dFdy(k)) * uR * .1;
+      land *= clamp(1. + dot(normalize(vec3(-gr, 1.)), normalize(vec3(-1., 1., .7))) * .55 - .4, .55, 1.25);
+    }
+    col = plates ? mix(mix(sea, pal, .42), mix(land, pal, .5) * 1.08, l) : mix(sea, land, l);
+    if (uRock == 1 && (uShow & 64) != 0) { float sw = max(fwidth(cr.a), .01); col = mix(col, SUTURE, smoothstep(.8 - sw, .8 + sw, cr.a) * l * .75); }
     col = mix(col, vec3(.06, .1, .1), .6 * (1. - smoothstep(.5, 1.2, abs(cr.r - .5) / fw)));
   } else if (plates) col = mix(SEA, pal, .8);
   if (uSel >= 0 && int(A) != uSel) col = mix(col, vec3(dot(col, vec3(.3, .55, .15))) * .7, .6);
@@ -116,7 +141,7 @@ void main() {
     [150, 163, 168], [150, 163, 168], [150, 163, 168]];
   const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true }), cx = over.getContext('2d');
   if (!gl) return null;
-  let U, T, pr, geo, cls, plates, hasLand, crust, shelf, rgba, zoneRows = 0, teeth = new Map();
+  let U, T, pr, geo, cls, plates, hasLand, crust, shelf, rock, rgba, zoneRows = 0, teeth = new Map();
 
   function init() {
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(x)); return x; };
@@ -141,12 +166,31 @@ void main() {
     tex('tDist', W, W / 2, gl.R16F, gl.RED, gl.FLOAT, d, gl.LINEAR);
     gl.uniform1f(U.uCell, C.grid(W).cell);
   }
-  function setCrust(c, s) {
-    crust = c; hasLand = c.includes(1); shelf = s || shelf; const N = c.length, W = Math.sqrt(N * 2);
+  /** rock, from a world that has run: relief on land from crust thickness,
+   *  depth at sea from the age of the floor, and sutures where blocks meet. */
+  // Land height from crust thickness: even steps up to high ground, then
+  // ever smaller ones, so plateaus and the highest ranges still differ.
+  const lift = t => { const h = (t - C.SEA) / 45; return h <= .75 ? C.clamp(h, 0, 1) : .75 + .25 * (1 - Math.exp(-(t - C.SEA - 33.75) / 25)); };
+  function setCrust(c, s, r) {
+    crust = c; hasLand = c.includes(1); shelf = s || shelf; rock = r && r.terr.length === c.length ? r : null; const N = c.length, W = Math.sqrt(N * 2), M = W - 1;
     if (!shelf || shelf.length !== N) shelf = new Uint8Array(N);
-    if (!rgba || rgba.length !== N * 2) rgba = new Uint8Array(N * 2);
-    for (let i = 0; i < N; i++) { rgba[i * 2] = c[i] ? 255 : 0; rgba[i * 2 + 1] = shelf[i]; }
-    tex('tCrust', W, W / 2, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, rgba, gl.LINEAR);
+    if (!rgba || rgba.length !== N * 4) rgba = new Uint8Array(N * 4);
+    for (let i = 0; i < N; i++) {
+      rgba[i * 4] = c[i] ? 255 : 0; rgba[i * 4 + 1] = rock ? (c[i] ? 255 : 0) : shelf[i]; rgba[i * 4 + 2] = rgba[i * 4 + 3] = 0;
+      if (!rock) continue; const t = rock.terr[i];
+      // b: height above sea on land, depth below it at sea; drowned continent is shelf.
+      if (!c[i] && t) rgba[i * 4 + 1] = 255;
+      rgba[i * 4 + 2] = 255 * (c[i] ? lift(rock.thick[i]) : t ? C.clamp((C.SEA - rock.thick[i]) / 60, 0, .1) : C.clamp(.3 + rock.age[i] / 110 - Math.max(0, rock.thick[i] - 8) / 22, .12, 1));
+      if (c[i] && t) for (const j of [(i & ~M) | ((i + 1) & M), (i & ~M) | ((i - 1) & M), i - W, i + W]) if (j >= 0 && j < N && c[j] && rock.terr[j] && rock.terr[j] !== t) { rgba[i * 4 + 3] = 255; break; }
+    }
+    // Near the poles a row is a tiny ring: even out shelf and height along it,
+    // or cell-to-cell steps show as rays fanning out from the pole.
+    if (rock) for (let y = 0; y < W / 2; y++) {
+      const cl = Math.cos((y + .5) / (W / 2) * Math.PI - Math.PI / 2), k = Math.min(W / 8, Math.round(.5 / Math.max(cl, 1e-3))); if (k < 2) continue;
+      for (const ch of [1, 2]) { const o = y * W, row = new Float32Array(W); for (let x = 0; x < W; x++) row[x] = rgba[(o + x) * 4 + ch]; let s = 0; for (let x = -k; x <= k; x++) s += row[(x + W) % W];
+        for (let x = 0; x < W; x++) { rgba[(o + x) * 4 + ch] = s / (2 * k + 1); s += row[(x + k + 1) % W] - row[(x - k + W) % W]; } }
+    }
+    tex('tCrust', W, W / 2, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, rgba, gl.LINEAR); gl.uniform1i(U.uRock, rock ? 1 : 0);
   }
   function setMotion(c, p) {
     cls = c; plates = p; teeth.clear();
@@ -156,7 +200,7 @@ void main() {
     tex('tPal', 256, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, pal);
   }
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
-  canvas.addEventListener('webglcontextrestored', () => { init(); if (geo) { const s = shelf; setShape(geo); setCrust(crust, s); setMotion(cls, plates); api.onrestore(); } });
+  canvas.addEventListener('webglcontextrestored', () => { init(); if (geo) { const s = shelf; setShape(geo); setCrust(crust, s, rock); setMotion(cls, plates); api.onrestore(); } });
 
   // ---- projection: shared by the shader, the marks and the pointer ----------
   // cam: { flat, lat, lon, x, y, r } with x, y, r in the target's own pixels.
@@ -177,7 +221,7 @@ void main() {
     gl.uniform1i(U.uFlat, cam.flat ? 1 : 0); gl.uniform2f(U.uC, cam.x, cam.y); gl.uniform1f(U.uR, cam.r); gl.uniform2f(U.uGeo, cam.lon * C.D, cam.lat * C.D);
     gl.uniformMatrix3fv(U.uF, false, [...f.e, ...f.n, ...f.c]); gl.uniform2f(U.uY, yy[0], yy[1]);
     gl.uniform1i(U.uOut, o.out || 0); gl.uniform1i(U.uExact, o.exact ? 1 : 0); gl.uniform1i(U.uMask, o.mask); gl.uniform1i(U.uSel, o.sel ?? -1); gl.uniform1f(U.uLine, o.line);
-    const s = o.show || {}; gl.uniform1i(U.uShow, (s.plates ? 1 : 0) | (s.crust && hasLand ? 2 : 0) | (s.lines ? 4 : 0) | (s.zones ? 8 : 0) | (s.grid ? 16 : 0));
+    const s = o.show || {}; gl.uniform1i(U.uShow, (s.plates ? 1 : 0) | (s.crust && (hasLand || rock) ? 2 : 0) | (s.lines ? 4 : 0) | (s.zones ? 8 : 0) | (s.grid ? 16 : 0) | (s.relief ? 32 : 0) | (s.sutures ? 64 : 0));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -260,7 +304,7 @@ void main() {
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, R);
     const show = kind === 'lines' ? { teeth: true } : kind === 'arrows' ? { arrows: true } : null, c = document.createElement('canvas'); let g;
     if (show) { c.width = w; c.height = R; g = c.getContext('2d', { willReadFrequently: true }); }
-    const out = { plates: 1, lines: 2, zones: 3, crust: 4 }[kind];
+    const out = { plates: 1, lines: 2, zones: 3, crust: 4, relief: 5, sutures: 6 }[kind];
     try {
       return await C.encodePNG(w, h, (y, n) => {
         const px = new Uint8Array(w * n * 4);

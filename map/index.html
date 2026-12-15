@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Plate boundary lab 2</title>
-<meta name="description" content="A plate tectonics tool for worldbuilders. Make or upload tectonic plates on a globe, give each a motion by dragging an arrow or setting an Euler pole, upload or paint continents, and see what every boundary does: ridges, trenches with island arcs, rifts, collisions and faults, with zones around them. Exports layered PNG maps to paint over in Procreate and a settings file. Also called a tectonic plate editor or plate boundary map maker.">
+<meta name="description" content="A plate tectonics tool for worldbuilders. Make or upload tectonic plates on a globe, give each a motion by dragging an arrow or setting an Euler pole, upload or draw continents, and see what every boundary does: ridges, trenches with island arcs, rifts, collisions and faults, with zones around them. Exports layered PNG maps to paint over in Procreate and a settings file. Also called a tectonic plate editor or plate boundary map maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
@@ -34,19 +34,35 @@
     <div class="row"><button id="random" class="pri" type="button">New random world</button><label class="inline">Seed <input id="seed" type="number" min="0" step="1" inputmode="numeric"></label></div>
     <div id="genSliders" class="sliders"></div>
     <label class="check"><input type="checkbox" id="steps"> Ridge steps, on ocean floor only</label>
+    <h2>Continents</h2>
+    <label class="check"><input type="checkbox" id="grow"> Grow continents from a short history</label>
+    <div id="growSliders" class="sliders"></div>
+    <p class="note">Blocks of crust collide, weld and rift apart on plates of their own for this long. What is left, with its sutures, mountains and shelves, is laid on your plates. Takes a few seconds, and replaces land you drew. Same seed, same continents.</p>
     <label class="inline">Map detail <select id="detail"><option value="1024">Normal, 1024 × 512</option><option value="2048">Fine, 2048 × 1024 (slower)</option></select></label>
     <p class="note">Detail applies to the next world or upload.</p>
 
     <h2>Use your own plates</h2>
     <p class="note">One flat colour per plate on a 2:1 map whose left and right edges meet. Thin outlines are dropped. Add the settings file in the same pick to bring the motions back.</p>
     <div class="row"><label class="btn"><input id="upPlates" type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg,.json,application/json">Upload plate map</label></div>
+  </div>
 
-    <h2>Continents</h2>
+  <div class="pane" id="p-draw">
+    <div class="seg tools" role="group" aria-label="Tool"><button id="toolLand" type="button" data-tool="land">Land</button><button id="toolSea" type="button" data-tool="sea">Ocean</button><button id="toolMove" type="button" data-tool="move">Move</button></div>
+    <div id="brushBox" class="sliders"></div>
+    <p class="note" id="drawHint"></p>
+    <h2>Continents from a file</h2>
     <p class="note">All ocean until you upload or paint land. Your land stays when you make new plates.</p>
     <div class="row"><label class="btn"><input id="upCrust" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg">Upload crust map</label><button id="noCrust" type="button">All ocean</button></div>
     <div id="landPick" hidden></div>
-    <div class="row" role="group" aria-label="Paint crust"><button id="paintLand" type="button" aria-pressed="false">Paint land</button><button id="paintSea" type="button" aria-pressed="false">Paint ocean</button></div>
-    <div id="brushBox" class="sliders" hidden></div>
+  </div>
+
+  <div class="pane" id="p-time">
+    <h2 class="clock"><span id="clock">0</span> million years</h2>
+    <div class="row"><button id="run" class="pri" type="button">Run</button><button id="once" type="button">One step</button></div>
+    <p class="note">Plates speed up towards trenches where they dive and slow when a continent jams one. Continental crust under 28 km thick lies under shallow sea. Pause any time to change a motion or draw. Undo takes back a whole run.</p>
+    <div id="simSliders" class="sliders"></div>
+    <label class="check"><input type="checkbox" id="sutureRift"> New rifts follow old sutures</label>
+    <div id="logBox" hidden><h2>What happened</h2><div id="log"></div></div>
   </div>
 
   <div class="pane" id="p-plates">
