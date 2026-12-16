@@ -368,7 +368,8 @@ void main() {
    *  kind: plates | lines | zones | crust | arrows. */
   async function png(kind, w, mask, width = 1) {
     const h = w / 2, R = 256, cam = { flat: true, lat: 0, lon: 0, x: w / 2, y: h / 2, r: w / (2 * Math.PI) }, u = w / 1600, t = gl.createTexture(), fb = gl.createFramebuffer();
-    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, R);
+    // A unit no layer uses: drawing into a texture the shader also reads fails.
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, R);
     const show = kind === 'lines' ? { teeth: true } : kind === 'arrows' ? { arrows: true } : null, c = document.createElement('canvas'); let g;
     if (show) { c.width = w; c.height = R; g = c.getContext('2d', { willReadFrequently: true }); }
     const out = { plates: 1, lines: 2, zones: 3, crust: 4, relief: 5, sutures: 6, age: 7, rock: 8, cratons: 9, mantle: 10, climate: 11 }[kind];
