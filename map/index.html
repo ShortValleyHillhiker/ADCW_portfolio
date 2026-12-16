@@ -18,7 +18,7 @@
 <header>
   <h1>Plate boundary lab</h1>
   <div class="seg" role="group" aria-label="View">
-    <button id="vGlobe" type="button">Globe</button><button id="vFlat" type="button">Map</button>
+    <button id="vGlobe" type="button">Globe</button><button id="vFlat" type="button" title="Flat map: land near the poles looks stretched, twice as wide as it is at 60° and nearly four times at 75°. The globe shows true sizes.">Map</button>
   </div>
   <div class="seg">
     <button id="undo" type="button" aria-label="Undo" title="Undo (Ctrl Z)"><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button><button id="redo" type="button" aria-label="Redo" title="Redo (Ctrl Shift Z)"><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button><button id="home" type="button" aria-label="Reset the view" title="Reset the view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></svg></button>
@@ -61,7 +61,6 @@
     <div class="row"><button id="run" class="pri" type="button">Run</button><button id="once" type="button">One step</button></div>
     <p class="note">Plates speed up towards trenches where they dive and slow when a continent jams one. Continental crust under 28 km thick lies under shallow sea. Pause any time to change a motion or draw. Undo takes back a whole run.</p>
     <div id="simSliders" class="sliders"></div>
-    <label class="check"><input type="checkbox" id="sutureRift"> New rifts follow old sutures</label>
     <div id="logBox" hidden><h2>What happened</h2><div id="log"></div></div>
   </div>
 
@@ -80,6 +79,25 @@
     <h2>Plate pairs</h2>
     <p class="note">Share of each shared boundary by type, longest first. Tap to see its fastest point.</p>
     <div id="pairs"></div>
+  </div>
+
+  <div class="pane" id="p-climate">
+    <h2>Climate</h2>
+    <p class="note">Worked out from the world as it stands, only while this tab is open: sunlight by latitude and season, land heating more than sea, ocean currents, height, and rain carried by the winds.</p>
+    <p class="note" id="climNote" aria-live="polite"></p>
+    <div class="seg" id="cmaps" role="group" aria-label="Climate map">
+      <button type="button" data-cmap="koppen">Köppen</button><button type="button" data-cmap="temp">Temperature</button><button type="button" data-cmap="rain">Rainfall</button>
+    </div>
+    <div id="kKey" class="kkey"></div>
+    <div id="cTemp" class="cbar" hidden><i style="background:linear-gradient(90deg,rgb(80,40,140),rgb(60,90,200),rgb(150,200,240),rgb(120,200,120),rgb(240,220,90),rgb(235,120,40),rgb(170,20,30))"></i><span>−30 °C</span><span>0</span><span>20</span><span>36 °C</span><p class="note">Year average.</p></div>
+    <div id="cRain" class="cbar" hidden><i style="background:linear-gradient(90deg,rgb(200,150,90),rgb(235,215,150),rgb(170,210,120),rgb(70,160,90),rgb(40,110,170),rgb(30,50,130))"></i><span>0 mm</span><span>600</span><span>1200</span><span>3500 mm</span><p class="note">Year total.</p></div>
+    <h2>Planet</h2>
+    <div id="climSliders" class="sliders"></div>
+    <h2>Spin axis</h2>
+    <p class="note">Where the planet's north pole sits on the map. Moving it moves every climate belt across the continents; the plates do not care.</p>
+    <div id="axisSliders" class="sliders"></div>
+    <label class="check"><input type="checkbox" id="retro"> Spins the other way: winds and ocean currents turn round</label>
+    <div class="row"><button id="climReset" type="button">Back to an Earth-like planet</button></div>
   </div>
 
   <div class="pane" id="p-layers">
@@ -101,6 +119,9 @@
     <p class="note">Names, motions, sliders and seed, matched to plates by colour. A made-up world comes back from this file alone. For your own map, load the image too.</p>
     <div class="row"><button id="saveJson" type="button">Save settings</button><label class="btn"><input id="upJson" type="file" accept=".json,application/json">Load settings</label></div>
     <div id="saved" class="note" aria-live="polite"></div>
+    <h2>Defaults</h2>
+    <p class="note">Every slider, layer and save option back to how it first was. The world stays as it is; the world sliders apply the next time you make one. Undo takes it back.</p>
+    <div class="row"><button id="resetAll" type="button">Reset all settings</button></div>
   </div>
 </section>
 
